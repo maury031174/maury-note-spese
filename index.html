@@ -38,7 +38,12 @@ button.del{color:#b91c1c}
 .st.ok{background:#dcfce7;color:var(--ok)}
 .tot{font-size:26px;font-weight:800}
 .mut{color:var(--mut);font-size:13px}
-.hide{display:none}
+.hide{display:none!important}
+.seg{display:flex;gap:6px;margin-bottom:12px}
+.seg button{flex:1;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--mut);font-size:15px}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button.rec{background:#b91c1c!important}
+.st.grigio{background:var(--bg);color:var(--mut)}
 .ck{display:flex;align-items:center;gap:10px;margin-top:12px}.ck input{width:auto;transform:scale(1.4)}
 .ck span{color:var(--ink);font-size:16px}
 </style>
@@ -47,8 +52,29 @@ button.del{color:#b91c1c}
 <header><h1>🧾 Note Spese</h1><small id="sub">Maury Automation</small></header>
 <main>
 
+<div class="seg" id="seg">
+ <button data-amb="lavoro">💼 Lavoro</button>
+ <button data-amb="personale">👛 Contanti miei</button>
+</div>
+
 <section id="v-nuova">
- <div class="card">
+ <div id="f-pers" class="hide">
+  <div class="card">
+   <button class="pri" id="rec" style="margin-top:0">🎙️ Registra nota vocale</button>
+   <div class="mut" id="msg-voce" style="margin-top:8px">Es.: «50 euro a mio figlio e 12 in lavanderia». Poi controlli e correggi.</div>
+   <button class="sec hide" id="rec-riprova" style="margin-top:8px">↻ Riprova con la stessa nota</button>
+  </div>
+  <div id="righe"></div>
+  <div class="card">
+   <button class="sec" id="add-riga">➕ Aggiungi un'altra spesa</button>
+   <label>Foto dello scontrino (facoltativa)</label>
+   <input type="file" id="file-p" accept="image/*" capture="environment">
+   <button class="pri" id="salva-p">Salva</button>
+   <div class="mut" id="msg-p" style="margin-top:8px"></div>
+  </div>
+ </div>
+
+ <div class="card" id="f-lavoro">
   <label>Foto dello scontrino</label>
   <input type="file" id="file" accept="image/*" capture="environment">
   <img id="foto" alt="scontrino">
@@ -95,11 +121,22 @@ button.del{color:#b91c1c}
 </section>
 
 <section id="v-lista" class="hide">
- <div class="card"><div class="mut">Da inviare</div><div class="tot" id="tot-da"></div><div class="mut" id="tot-n"></div>
+ <div class="card"><div class="mut" id="tot-titolo">Da inviare</div><div class="tot" id="tot-da"></div><div class="mut" id="tot-n"></div>
   <button class="pri" id="invia-tutte">📧 Invia riepilogo (tutte le spese da inviare)</button>
  </div>
+ <div class="card" id="box-pres">
+  <div class="mut">Soldi tuoi fermi: spese non ancora presentate in azienda</div>
+  <div class="tot" id="tot-fermi"></div>
+  <label>Data in cui hai presentato la nota spese</label>
+  <input type="date" id="data-pres">
+  <button class="pri" id="presenta">✅ Ho presentato la nota spese</button>
+ </div>
  <div id="lista"></div>
- <div class="card"><button class="sec" id="csv">⬇️ Esporta tutto in CSV</button></div>
+ <div class="card">
+  <button class="pri" id="cr-mail" style="margin-top:0">📧 Mandami il file per Cash Radar</button>
+  <div class="row" style="margin-top:10px"><button class="sec" id="cr-file">⬇️ Scarica il file</button><button class="sec" id="csv">⬇️ Esporta tutto in CSV</button></div>
+  <div class="mut" id="msg-cr" style="margin-top:8px">Il file per Cash Radar non contiene farmacie, nomi, luoghi o foto.</div>
+ </div>
 </section>
 
 <section id="v-imp" class="hide">
@@ -120,7 +157,7 @@ button.del{color:#b91c1c}
   <textarea id="elenco-tipi" rows="9"></textarea>
   <button class="pri" id="salva-imp">Salva impostazioni</button>
  </div>
- <div class="card mut">I dati restano solo su questo telefono. Nessun server, nessun cloud: le foto escono solo quando le invii tu con la tua posta.</div>
+ <div class="card mut">Le spese restano su questo telefono. Foto e file escono solo quando li invii tu, tramite il tuo Google. La nota vocale dei contanti viene mandata al tuo script Google e da lì a Groq, che la trascrive e la interpreta.</div>
 </section>
 </main>
 
@@ -132,8 +169,31 @@ button.del{color:#b91c1c}
 
 <script>
 const TIPI_DEF=["Pranzo","Cena","Carburante","Pedaggio","Parcheggio","Hotel","Treno / Taxi","Fotocopie","Spese ufficio","Altro"];
+/* Le stesse categorie di Cash Radar (solo quelle di spesa). L'ultima e' quella di riserva. */
+const CATEGORIE={
+ "Gestione Figli":["Budget & Bonifici","Giochi & Hobby","Telefono"],
+ "Casa & Utenze":["Lavanderia & Sartoria","Manutenzione & Bricolage","Arredo & Casalinghi","Elettrodomestici & Tecnologia","Utenze (luce/gas/acqua)","Telefonia & Internet"],
+ "Spesa":["Supermercato","Alimentari & Freschi"],
+ "Ristoranti & Bar":["Bar & Pasticceria","Ristoranti & Pub","Enogastronomia & Delizie"],
+ "Auto & Mobilità":["Carburante","Parcheggi & Pedaggi","Multe & Uso personale","Trasporti & Trasferte"],
+ "Salute & Persona":["Farmacia","Visite & Specialisti","Estetica & Profumeria"],
+ "Shopping":["Abbigliamento","Online (generico)","Oggettistica & Sfizi","Regali"],
+ "Tempo libero & Viaggi":["Vacanze & Viaggi","Libri & Cultura","Hobby & Edicola","Souvenir & Prodotti tipici"],
+ "Abbonamenti & Digitale":["TV & Streaming","Software & Cloud"],
+ "Lavori di casa (Straordinario)":["Lavori & Impianti","Materiali","Pratiche & Burocrazia"],
+ "Tasse & Burocrazia":["PagoPA & F24","Multe & Sanzioni"],
+ "Altro":["Non Classificato"]
+};
+const SEP=" › ";
+const ELENCO=Object.entries(CATEGORIE).flatMap(([m,l])=>l.map(x=>m+SEP+x));
 const $=id=>document.getElementById(id);
 let fotoBlob=null, pos=null, nomi=[];
+let ambito="lavoro";
+try{ambito=localStorage.getItem("ambito")==="personale"?"personale":"lavoro"}catch(e){}
+const ambitoDi=s=>s.ambito==="personale"?"personale":"lavoro";
+const daRimborsare=s=>ambitoDi(s)==="lavoro"&&s.pagamento!=="Carta aziendale";
+const nuovoUid=()=>Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);
+const oggiISO=()=>adesso().slice(0,10);
 
 /* ---------- archivio (IndexedDB) ---------- */
 let db;
@@ -211,7 +271,7 @@ $("salva").addEventListener("click",async()=>{
  if(!farm){msg("Scrivi la farmacia.");return}
  if(!(imp_>=0)||$("importo").value===""){msg("Scrivi l'importo.");return}
  const s={
-  quando:$("quando").value||adesso(), farmacia:farm, tipo:$("tipo").value, importo:imp_, pagamento:$("pagamento").value,
+  uid:nuovoUid(), ambito:"lavoro", quando:$("quando").value||adesso(), farmacia:farm, tipo:$("tipo").value, importo:imp_, pagamento:$("pagamento").value,
   compagnia:$("compagnia").checked&&!$("box-comp").classList.contains("hide"), nomi:[...nomi],
   luogo:pos?`https://maps.google.com/?q=${pos.lat},${pos.lon}`:"", luogoTesto:$("luogo").value.trim(),
   note:$("note").value.trim(), foto:fotoBlob, stato:"da inviare"
@@ -330,20 +390,130 @@ async function inviaCondividi(lista,titolo){
  }
 }
 
+/* ---------- contanti personali ---------- */
+const rigaVuota=()=>({importo:"",categoria:"",nota:"",data:oggiISO()});
+let bozze=[], registratore=null, ultimaNota=null, scadenza=null;
+const opzioni=scelta=>`<option value="">— scegli —</option>`+Object.entries(CATEGORIE).map(([m,l])=>
+ `<optgroup label="${esc(m)}">`+l.map(x=>{const v=m+SEP+x;return `<option value="${esc(v)}"${v===scelta?" selected":""}>${esc(x)}</option>`}).join("")+`</optgroup>`).join("");
+function disegnaRighe(){
+ $("righe").innerHTML=bozze.map((r,i)=>`<div class="card riga" data-i="${i}">
+  <div class="row"><div><label>Importo (€)</label><input data-c="importo" type="number" inputmode="decimal" step="0.01" placeholder="0,00" value="${esc(r.importo)}"></div>
+  <div><label>Data</label><input data-c="data" type="date" value="${esc(r.data)}"></div></div>
+  <label>Tipo di spesa</label><select data-c="categoria">${opzioni(r.categoria)}</select>
+  <label>Nota</label><input data-c="nota" placeholder="A chi o per cosa" value="${esc(r.nota)}">
+  ${bozze.length>1?`<button class="sec del" data-a="togli" style="margin-top:10px">🗑 Togli questa riga</button>`:""}
+ </div>`).join("");
+ $("salva-p").textContent=bozze.length>1?`Salva ${bozze.length} spese`:"Salva";
+}
+const scriviRiga=e=>{const c=e.target.dataset.c;if(c)bozze[+e.target.closest(".riga").dataset.i][c]=e.target.value};
+$("righe").addEventListener("input",scriviRiga);
+$("righe").addEventListener("change",scriviRiga);
+$("righe").addEventListener("click",e=>{if(e.target.dataset.a==="togli"){bozze.splice(+e.target.closest(".riga").dataset.i,1);disegnaRighe()}});
+$("add-riga").addEventListener("click",()=>{bozze.push(rigaVuota());disegnaRighe()});
+
+const voce=t=>{$("msg-voce").textContent=t};
+async function registra(){
+ if(registratore&&registratore.state==="recording"){registratore.stop();return}
+ if(!imp().url||!imp().chiave){voce("Prima inserisci link e chiave del postino nelle ⚙️ Impostazioni.");return}
+ if(!window.MediaRecorder||!navigator.mediaDevices){voce("Questo browser non registra l'audio: scrivi la spesa a mano.");return}
+ let flusso;
+ try{flusso=await navigator.mediaDevices.getUserMedia({audio:true})}
+ catch(e){voce("Microfono non concesso: consentilo nelle impostazioni del browser, oppure scrivi a mano.");return}
+ const tipo=["audio/webm","audio/mp4","audio/ogg"].find(t=>MediaRecorder.isTypeSupported(t));
+ const pezzi=[];
+ registratore=new MediaRecorder(flusso,tipo?{mimeType:tipo}:undefined);
+ registratore.ondataavailable=e=>{if(e.data.size)pezzi.push(e.data)};
+ registratore.onstop=()=>{
+  clearTimeout(scadenza);flusso.getTracks().forEach(t=>t.stop());
+  $("rec").textContent="🎙️ Registra nota vocale";$("rec").classList.remove("rec");
+  ultimaNota=new Blob(pezzi,{type:(registratore.mimeType||tipo||"audio/webm").split(";")[0]});
+  trascrivi();
+ };
+ registratore.start();
+ scadenza=setTimeout(()=>{if(registratore.state==="recording")registratore.stop()},60000);
+ $("rec").textContent="⏹ Ferma e trascrivi";$("rec").classList.add("rec");
+ $("rec-riprova").classList.add("hide");voce("Ti ascolto… (massimo un minuto)");
+}
+async function trascrivi(){
+ if(!ultimaNota)return;
+ const o=imp();$("rec").disabled=true;$("rec-riprova").classList.add("hide");voce("Trascrivo…");
+ try{
+  const est=ultimaNota.type.includes("mp4")?"m4a":ultimaNota.type.includes("ogg")?"ogg":"webm";
+  const r=await fetch(o.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+   body:JSON.stringify({chiave:o.chiave,azione:"vocale",categorie:ELENCO,oggi:oggiISO(),audio:{base64:await inBase64(ultimaNota),tipo:ultimaNota.type,nome:"nota."+est}})});
+  const j=await r.json();
+  if(!j.ok)throw new Error(j.errore||"errore del postino");
+  if(!Array.isArray(j.spese))throw new Error("il postino va aggiornato: manca la parte vocale");
+  const nuove=j.spese.map(x=>({importo:+x.importo>0?String(+(+x.importo).toFixed(2)):"",
+   categoria:ELENCO.includes(x.categoria)?x.categoria:ELENCO[ELENCO.length-1],
+   nota:String(x.nota||""),data:/^\d{4}-\d{2}-\d{2}$/.test(x.data)?x.data:oggiISO()}));
+  if(nuove.length){bozze=bozze.filter(b=>b.importo||b.nota||b.categoria).concat(nuove);disegnaRighe()}
+  ultimaNota=null;
+  voce(`Ho sentito: «${j.testo}». ${nuove.length?"Controlla qui sotto e salva.":"Non ho trovato spese."}`);
+ }catch(e){
+  voce("❌ Non trascritta ("+(e.message||e)+"). Puoi riprovare o scrivere a mano.");
+  $("rec-riprova").classList.remove("hide");
+ }finally{$("rec").disabled=false}
+}
+$("rec").addEventListener("click",registra);
+$("rec-riprova").addEventListener("click",trascrivi);
+
+$("salva-p").addEventListener("click",async()=>{
+ const m=t=>{$("msg-p").textContent=t};
+ if(!bozze.length){m("Aggiungi una spesa.");return}
+ for(const [i,r] of bozze.entries()){
+  const n=parseFloat(String(r.importo).replace(",","."));
+  if(!(n>0)){m(`Riga ${i+1}: scrivi l'importo.`);return}
+  if(!r.categoria){m(`Riga ${i+1}: scegli il tipo di spesa.`);return}
+ }
+ const foto=$("file-p").files[0]||null, da=bozze;
+ bozze=[rigaVuota()];                       // subito: un secondo tocco non salva due volte
+ for(const [i,r] of da.entries())await metti({uid:nuovoUid(),ambito:"personale",quando:(r.data||oggiISO())+"T12:00",
+  importo:+parseFloat(String(r.importo).replace(",",".")).toFixed(2),categoria:r.categoria,nota:r.nota.trim(),pagamento:"Contanti",
+  farmacia:"",tipo:"",nomi:[],foto:i===0?foto:null,stato:"registrata"});
+ $("file-p").value="";disegnaRighe();voce("Es.: «50 euro a mio figlio e 12 in lavanderia». Poi controlli e correggi.");
+ m(da.length>1?`✅ Salvate ${da.length} spese.`:"✅ Spesa salvata.");
+ aggiorna();
+});
+
 /* ---------- lista ---------- */
+const giorno=g=>g.split("-").reverse().join("/");
 async function aggiorna(){
- const l=(await tutte()).sort((a,b)=>b.quando.localeCompare(a.quando));
- const da=l.filter(s=>s.stato!=="inviata");
- $("tot-da").textContent=eur(da.reduce((a,s)=>a+s.importo,0));
- const rimb=da.filter(s=>s.pagamento!=="Carta aziendale").reduce((a,s)=>a+s.importo,0);
- $("tot-n").textContent=`${da.length} spese da inviare · di cui da rimborsarti (carta personale e contanti): ${eur(rimb)}`;
- $("lista").innerHTML=l.map(s=>`<div class="card it" data-id="${s.id}">
-  ${s.foto?`<img src="${URL.createObjectURL(s.foto)}">`:`<img alt="">`}
+ const tutto=await tutte();
+ const l=tutto.filter(s=>ambitoDi(s)===ambito).sort((a,b)=>b.quando.localeCompare(a.quando));
+ const lav=ambito==="lavoro";
+ $("invia-tutte").classList.toggle("hide",!lav);
+ $("box-pres").classList.toggle("hide",!lav);
+ if(lav){
+  const da=l.filter(s=>s.stato!=="inviata");
+  $("tot-titolo").textContent="Da inviare";
+  $("tot-da").textContent=eur(da.reduce((a,s)=>a+s.importo,0));
+  const rimb=da.filter(daRimborsare).reduce((a,s)=>a+s.importo,0);
+  $("tot-n").textContent=`${da.length} spese da inviare · di cui da rimborsarti (carta personale e contanti): ${eur(rimb)}`;
+  const fermi=l.filter(s=>daRimborsare(s)&&!s.presentata);
+  $("tot-fermi").textContent=eur(fermi.reduce((a,s)=>a+s.importo,0));
+  $("presenta").disabled=!fermi.length;
+ }else{
+  const mese=oggiISO().slice(0,7), del=l.filter(s=>s.quando.startsWith(mese));
+  $("tot-titolo").textContent="Contanti spesi questo mese";
+  $("tot-da").textContent=eur(del.reduce((a,s)=>a+s.importo,0));
+  const per={};del.forEach(s=>{const c=(s.categoria||"").split(SEP)[0];per[c]=(per[c]||0)+s.importo});
+  $("tot-n").textContent=Object.entries(per).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`${c} ${eur(v)}`).join(" · ");
+ }
+ $("lista").innerHTML=l.map(s=>{
+  const img=s.foto?`<img src="${URL.createObjectURL(s.foto)}">`:`<img alt="">`;
+  if(!lav)return `<div class="card it" data-id="${s.id}">${img}
+   <div class="t"><div><b>${esc((s.categoria||"").split(SEP)[1]||s.categoria)}</b></div>
+   <div class="mut">${giorno(s.quando.slice(0,10))}${s.nota?` · ${esc(s.nota)}`:""}</div>
+   <div>${eur(s.importo)}</div></div>
+   <button class="sec del" data-a="del">🗑</button></div>`;
+  const pres=!daRimborsare(s)?"":s.presentata?`<span class="st ok">presentata ${giorno(s.presentata)}</span>`:`<span class="st grigio">da presentare</span>`;
+  return `<div class="card it" data-id="${s.id}">${img}
   <div class="t"><div><b>${esc(s.farmacia)}</b> · ${esc(s.tipo)}</div>
   <div class="mut">${dtxt(s.quando)}${s.compagnia&&s.nomi.length?` · con ${esc(s.nomi.join(", "))}`:""}</div>
-  <div>${eur(s.importo)} · ${esc(s.pagamento||"")} <span class="st ${s.stato==="inviata"?"ok":""}">${s.stato}</span></div></div>
-  <div style="display:flex;flex-direction:column;gap:6px"><button class="sec" data-a="invia">📧</button><button class="sec del" data-a="del">🗑</button></div>
- </div>`).join("")||`<div class="card mut">Nessuna spesa ancora.</div>`;
+  <div>${eur(s.importo)} · ${esc(s.pagamento||"")} <span class="st ${s.stato==="inviata"?"ok":""}">${s.stato}</span> ${pres}</div></div>
+  <div style="display:flex;flex-direction:column;gap:6px"><button class="sec" data-a="invia">📧</button>${daRimborsare(s)?`<button class="sec" data-a="pres" title="Presentata / non presentata">🏢</button>`:""}<button class="sec del" data-a="del">🗑</button></div>
+ </div>`}).join("")||`<div class="card mut">Nessuna spesa ancora.</div>`;
 }
 $("lista").addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b)return;
@@ -351,18 +521,54 @@ $("lista").addEventListener("click",async e=>{
  const s=(await tutte()).find(x=>x.id===id);
  if(b.dataset.a==="del"){if(confirm("Eliminare questa spesa?")){await togli(id);aggiorna()}}
  else if(b.dataset.a==="invia")invia([s],oggetto(s));
+ else if(b.dataset.a==="pres"){
+  const g=$("data-pres").value||oggiISO();
+  if(confirm(s.presentata?"Segnare di nuovo come NON presentata?":`Segnare come presentata il ${giorno(g)}?`)){s.presentata=s.presentata?"":g;await metti(s);aggiorna()}
+ }
+});
+$("presenta").addEventListener("click",async()=>{
+ const g=$("data-pres").value||oggiISO();
+ const l=(await tutte()).filter(s=>daRimborsare(s)&&!s.presentata&&s.quando.slice(0,10)<=g);
+ if(!l.length)return alert("Nessuna spesa da presentare fino a quella data.");
+ if(!confirm(`Segno ${l.length} spese (${eur(l.reduce((a,s)=>a+s.importo,0))}) come presentate il ${giorno(g)}?`))return;
+ for(const s of l){s.presentata=g;await metti(s)}
+ aggiorna();
 });
 $("invia-tutte").addEventListener("click",async()=>{
- const da=(await tutte()).filter(s=>s.stato!=="inviata").sort((a,b)=>a.quando.localeCompare(b.quando));
+ const da=(await tutte()).filter(s=>ambitoDi(s)==="lavoro"&&s.stato!=="inviata").sort((a,b)=>a.quando.localeCompare(b.quando));
  invia(da,`Riepilogo spese – ${da.length} scontrini – ${eur(da.reduce((a,s)=>a+s.importo,0))}`);
 });
+
+/* ---------- esportazioni ---------- */
+const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+const fileCsv=c=>new Blob(["﻿"+c.join("\n")],{type:"text/csv"});
+function scarica(blob,nome){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;a.click()}
 $("csv").addEventListener("click",async()=>{
  const l=await tutte();
- const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
- const c=["Data;Farmacia;Tipo;Importo;Pagamento;In compagnia;Con;Luogo;Note;Stato"].concat(l.map(s=>
-  [s.quando,s.farmacia,s.tipo,String(s.importo).replace(".",","),s.pagamento,s.compagnia?"sì":"no",s.nomi.join(" / "),s.luogo||s.luogoTesto,s.note,s.stato].map(q).join(";")));
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+c.join("\n")],{type:"text/csv"}));
- a.download="note_spese.csv";a.click();
+ const c=["Data;Ambito;Farmacia;Tipo;Categoria;Importo;Pagamento;In compagnia;Con;Luogo;Note;Stato;Presentata"].concat(l.map(s=>
+  [s.quando,ambitoDi(s),s.farmacia,s.tipo,s.categoria,String(s.importo).replace(".",","),s.pagamento,s.compagnia?"sì":"no",(s.nomi||[]).join(" / "),s.luogo||s.luogoTesto,s.note||s.nota,s.stato,s.presentata].map(q).join(";")));
+ scarica(fileCsv(c),"note_spese.csv");
+});
+/* Per Cash Radar: contanti personali e spese di lavoro pagate da te. Del lavoro escono solo data, importo, tipo e stato. */
+async function esportaCashRadar(){
+ const l=(await tutte()).filter(s=>ambitoDi(s)==="personale"||daRimborsare(s)).sort((a,b)=>a.quando.localeCompare(b.quando));
+ const righe_=l.map(s=>{const pers=ambitoDi(s)==="personale";
+  return [s.uid,s.quando.slice(0,10),s.importo.toFixed(2),ambitoDi(s),s.pagamento,pers?s.categoria:"",pers?"":s.tipo,pers?s.nota:"",s.presentata||""].map(q).join(";")});
+ return {n:l.length,nome:`cashradar_spese_${oggiISO()}.csv`,blob:fileCsv(["uid;data;importo;ambito;pagamento;categoria;tipo;nota;presentata"].concat(righe_))};
+}
+$("cr-file").addEventListener("click",async()=>{const f=await esportaCashRadar();if(!f.n)return alert("Nessuna spesa da esportare.");scarica(f.blob,f.nome)});
+$("cr-mail").addEventListener("click",async()=>{
+ const m=t=>{$("msg-cr").textContent=t}, o=imp(), f=await esportaCashRadar();
+ if(!f.n)return m("Nessuna spesa da esportare.");
+ if(!o.url||!o.chiave)return m("Inserisci link e chiave del postino nelle Impostazioni, oppure scarica il file.");
+ m("Invio…");
+ try{
+  const r=await fetch(o.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+   body:JSON.stringify({chiave:o.chiave,oggetto:`File per Cash Radar – ${giorno(oggiISO())}`,testo:`In allegato ${f.n} spese. Salva il file sul PC e caricalo in Cash Radar, scheda «Contanti e rimborsi».`,
+    foto:[{nome:f.nome,tipo:"text/csv",base64:await inBase64(f.blob)}]})});
+  const j=await r.json();if(!j.ok)throw new Error(j.errore||"errore del postino");
+  m("✅ Inviato: lo trovi nella tua posta.");
+ }catch(e){m("❌ Non partito ("+(e.message||e)+"). Riprova o scarica il file.")}
 });
 
 /* ---------- impostazioni e navigazione ---------- */
@@ -370,14 +576,26 @@ $("salva-imp").addEventListener("click",()=>{
  salvaImp({url:$("url").value.trim(),chiave:$("chiave").value.trim(),email:$("email").value.trim(),farmacie:righe($("elenco-farm").value),nomi:righe($("elenco-nomi").value),tipi:righe($("elenco-tipi").value)});
  carica();alert("Impostazioni salvate.");
 });
+function mostraAmbito(){
+ document.querySelectorAll("#seg button").forEach(x=>x.classList.toggle("on",x.dataset.amb===ambito));
+ $("f-lavoro").classList.toggle("hide",ambito!=="lavoro");
+ $("f-pers").classList.toggle("hide",ambito!=="personale");
+}
+document.querySelectorAll("#seg button").forEach(b=>b.addEventListener("click",()=>{
+ ambito=b.dataset.amb;try{localStorage.setItem("ambito",ambito)}catch(e){}
+ mostraAmbito();aggiorna();
+}));
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{
  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
  ["nuova","lista","imp"].forEach(v=>$("v-"+v).classList.toggle("hide",v!==b.dataset.v));
+ $("seg").classList.toggle("hide",b.dataset.v==="imp");
  if(b.dataset.v==="lista")aggiorna();
 }));
 
 (async()=>{
- await apri();carica();$("quando").value=adesso();geo();aggiorna();riprova();
+ await apri();
+ for(const s of await tutte())if(!s.uid){s.uid=nuovoUid();await metti(s)}    // spese salvate con la versione precedente
+ carica();$("quando").value=adesso();$("data-pres").value=oggiISO();bozze=[rigaVuota()];disegnaRighe();mostraAmbito();geo();aggiorna();riprova();
  if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>
